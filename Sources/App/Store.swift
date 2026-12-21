@@ -58,6 +58,15 @@ final class Store: ObservableObject {
         didSet { UserDefaults.standard.set(muted, forKey: "muted"); if muted { voice.stopSpeaking(at: .immediate) } }
     }
 
+    /// Con la posición bloqueada, los puntitos no mueven el panel.
+    @Published var locked = UserDefaults.standard.bool(forKey: "locked") {
+        didSet { UserDefaults.standard.set(locked, forKey: "locked") }
+    }
+    /// Lo terminado sigue en la lista aunque abras la sesión: solo se quita con ✓ o al responder.
+    @Published var keepOpened = UserDefaults.standard.object(forKey: "keepOpened") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(keepOpened, forKey: "keepOpened"); refresh() }
+    }
+
     @Published var place = Store.savedPlace()
     /// Pantalla donde está el panel. Si se desconecta, vuelve a la principal.
     private var screenId = UserDefaults.standard.object(forKey: "screen") as? UInt32
@@ -68,6 +77,8 @@ final class Store: ObservableObject {
     private let voice = AVSpeechSynthesizer()
     private let start = Date().timeIntervalSince1970
     private var dismissed = UserDefaults.standard.dictionary(forKey: "dismissed") as? [String: Double] ?? [:]
+    /// Avisos que ya estuvieron en la lista sin mirar. Evita que vuelvan sesiones antiguas ya vistas.
+    private var kept = UserDefaults.standard.dictionary(forKey: "kept") as? [String: Double] ?? [:]
     private var spoken: [String: (since: Double, count: Int, last: Double)] = [:]
     private var collapseAt: Double?
     private var mouseAtOpen = NSPoint.zero
@@ -104,7 +115,14 @@ final class Store: ObservableObject {
             latest[key] = (r, d)
         }
 
-        var wait: [Item] = [], work: [Item] = []
+        var wait: [Item] = [], work: [Item] = [], keep: [String: Double] = [:]
+        /// ¿Va en la lista? Lo ya mirado solo sigue si estaba antes y la opción está activa.
+        func stays(_ key: String, _ since: Double, seen: Bool) -> Bool {
+            if seen && !(keepOpened && kept[key] == since) { return false }
+            if keepOpened { keep[key] = since }
+            if seen { hush(key, since, now) }
+            return true
+        }
         for (key, (r, d)) in latest {
             if d?.archived == true { continue }
             let item = Item(id: key, state: r.state, project: r.project, title: d?.title ?? "", message: r.message,
@@ -114,16 +132,18 @@ final class Store: ObservableObject {
                 continue
             }
             if now - r.updatedAt > 7 * 86400 || (dismissed[key] ?? 0) >= r.updatedAt { continue }
-            if !r.state.needsAnswer, let d, d.focusedAt > r.updatedAt + 1 { continue }   // ya la miraste
+            if !r.state.needsAnswer, !stays(key, r.updatedAt, seen: (d?.focusedAt ?? 0) > r.updatedAt + 1) { continue }
             if now - r.updatedAt >= Self.grace { wait.append(item) }
         }
         // Sesiones que terminaron sin leer antes de que existieran los hooks.
-        for d in desktop where latest[d.hostId] == nil && !d.archived && d.turnEndedAt > d.focusedAt
-            && now - d.turnEndedAt < 86400 && d.turnEndedAt < start && (dismissed[d.hostId] ?? 0) < d.turnEndedAt {
+        for d in desktop where latest[d.hostId] == nil && !d.archived
+            && now - d.turnEndedAt < 86400 && d.turnEndedAt < start && (dismissed[d.hostId] ?? 0) < d.turnEndedAt
+            && stays(d.hostId, d.turnEndedAt, seen: d.focusedAt >= d.turnEndedAt) {
             wait.append(Item(id: d.hostId, state: .done, project: (d.cwd as NSString).lastPathComponent, title: d.title,
                              message: d.recap, since: d.turnEndedAt, hostSessionId: d.hostId,
                              bundleId: "com.anthropic.claudefordesktop"))
         }
+        if keep != kept { kept = keep; UserDefaults.standard.set(kept, forKey: "kept") }
         let rank: [SessionState: Int] = [.permission: 0, .question: 0, .error: 1, .done: 2, .working: 3]
         wait.sort { (rank[$0.state]!, -$0.since) < (rank[$1.state]!, -$1.since) }
         work.sort { $0.since > $1.since }
@@ -140,6 +160,11 @@ final class Store: ObservableObject {
             if m != mouseAtOpen, panelFrame().contains(m) { collapseAt = now + 4 } else { expanded = false; collapseAt = nil }
         }
         announce(now)
+    }
+
+    /// Ya la abriste: sigue en la lista, pero la voz no insiste.
+    private func hush(_ id: String, _ since: Double, _ now: Double) {
+        spoken[id] = (since: since, count: Self.maxVoice, last: now)
     }
 
     private func announce(_ now: Double) {
@@ -251,8 +276,10 @@ final class Store: ObservableObject {
         } else if let b = i.bundleId, let app = NSRunningApplication.runningApplications(withBundleIdentifier: b).first {
             app.activate()
         }
-        // Lo terminado queda visto; una pregunta sigue pendiente hasta que respondas.
-        if i.state == .done || i.state == .error { dismiss(i) }
+        // Lo terminado queda visto (se quita o no, según la opción); una pregunta sigue pendiente hasta que respondas.
+        if i.state == .done || i.state == .error {
+            if keepOpened { hush(i.id, i.since, Date().timeIntervalSince1970) } else { dismiss(i) }
+        }
         collapseAt = nil
         expanded = false
     }

@@ -92,9 +92,22 @@ struct DockPlace: Equatable {
     }
 }
 
+/// macOS ignora el cursor de una app que no está activa, y este panel nunca se activa.
+/// Función interna de macOS: si un día falta, solo se pierde la mano.
+enum BackgroundCursor {
+    static func enable() {
+        let here = UnsafeMutableRawPointer(bitPattern: -2)   // RTLD_DEFAULT
+        guard let main = dlsym(here, "CGSMainConnectionID"), let set = dlsym(here, "CGSSetConnectionProperty") else { return }
+        typealias Main = @convention(c) () -> Int32
+        typealias Set = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+        let id = unsafeBitCast(main, to: Main.self)()
+        _ = unsafeBitCast(set, to: Set.self)(id, id, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+    }
+}
+
 /// Los puntitos para arrastrar el panel.
 struct Grip: View {
-    let store: Store
+    @ObservedObject var store: Store
     var horizontal = false
     var body: some View {
         let layout = horizontal ? AnyLayout(HStackLayout(spacing: 3)) : AnyLayout(VStackLayout(spacing: 3))
@@ -105,9 +118,10 @@ struct Grip: View {
             }
         }
         .foregroundStyle(.secondary)
+        .opacity(store.locked ? 0.35 : 1)
         .frame(width: 24, height: 24)
         .overlay { GripMouse(store: store) }
-        .help("Arrastra para mover el panel")
+        .help(store.locked ? "Posición bloqueada. Se desbloquea en opciones" : "Arrastra para mover el panel")
         .accessibilityHidden(true)   // sin mouse: menú de opciones, Posición
     }
 }
@@ -127,21 +141,34 @@ final class GripMouseView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.activeAlways, .cursorUpdate], owner: self))
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.activeAlways, .cursorUpdate, .mouseEnteredAndExited], owner: self))
     }
-    override func cursorUpdate(with event: NSEvent) { NSCursor.openHand.set() }
+    /// Al despegarse, los puntitos se rehacen y llegan avisos de entrada y salida: el arrastre manda.
+    private func hover() { (store.dragging ? NSCursor.closedHand : store.locked ? .arrow : .openHand).set() }
+    override func cursorUpdate(with event: NSEvent) { hover() }
+    override func mouseEntered(with event: NSEvent) { hover() }
+    override func mouseExited(with event: NSEvent) { (store.dragging ? NSCursor.closedHand : .arrow).set() }
 
     /// Sigue el mouse en un bucle propio: al cambiar de borde esta vista se rehace y dejaría de recibir eventos.
     override func mouseDown(with event: NSEvent) {
-        let store = self.store
+        if store.locked { return }
+        let store = self.store, window = self.window
         NSCursor.closedHand.set()
         store.beginDrag(at: Self.pointer())
         while let e = NSApp.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: .distantFuture,
                                       inMode: .eventTracking, dequeue: true) {
             store.drag(to: Self.pointer())
+            NSCursor.closedHand.set()
             if e.type == .leftMouseUp { break }
         }
         store.endDrag()
-        NSCursor.arrow.set()
+        NSCursor.openHand.set()
+        // Cuando el panel ya se acomodó: mano si el mouse sigue sobre los puntitos, flecha si no.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            guard !store.dragging, let window, let content = window.contentView else { return }
+            let p = window.convertPoint(fromScreen: Self.pointer())
+            let over = content.hitTest(content.superview?.convert(p, from: nil) ?? p) is GripMouseView
+            (over ? NSCursor.openHand : .arrow).set()
+        }
     }
 }

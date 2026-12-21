@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var watch: Set<AnyCancellable> = []
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        BackgroundCursor.enable()
         panel = SidePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]

@@ -172,7 +172,7 @@ struct Row: View {
 }
 
 struct OptionsMenu: View {
-    let store: Store
+    @ObservedObject var store: Store
     @State private var atLogin = SMAppService.mainApp.status == .enabled
     var body: some View {
         Menu {
@@ -183,6 +183,10 @@ struct OptionsMenu: View {
             Picker("Posición", selection: Binding(get: { store.place.edge }, set: { if let e = $0 { store.move(to: e) } })) {
                 ForEach(Edge4.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
             }
+            .disabled(store.locked)
+            Toggle("Bloquear posición", isOn: $store.locked)
+            Divider()
+            Toggle("Mantener sesiones al abrirlas", isOn: $store.keepOpened)
             Divider()
             Button("Salir de Session Dock") { NSApp.terminate(nil) }
         } label: { Image(systemName: "gearshape") }

@@ -33,9 +33,11 @@ Proyecto no oficial, sin relación con Anthropic. "Claude" es marca de Anthropic
 ## Mover el panel
 - Arrastra los puntitos a cualquier parte. Cerca de un borde se pega; para soltarlo, aléjalo un poco. Recuerda el lugar.
 - Sin arrastrar: engranaje, Posición.
+- Para que no se mueva: engranaje, Bloquear posición.
 
 ## Reglas
-- Lo terminado se quita al abrir la sesión, al responder o con ✓.
+- Lo terminado se quita al responder o con ✓. Abrir la sesión no lo quita, pero la voz deja de insistir.
+- Para que también se quite al abrirla: engranaje, desmarca Mantener sesiones al abrirlas.
 - Un permiso o una pregunta se quita al responder o con ✓.
 - La voz repite cada 10 minutos, 3 veces como máximo. No habla si Claude está al frente.
 

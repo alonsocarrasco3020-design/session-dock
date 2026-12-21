@@ -9,7 +9,7 @@ func find(_ v: NSView) -> GripMouseView? { v as? GripMouseView ?? v.subviews.laz
 let out = CommandLine.arguments[1]
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-for k in ["edge", "along", "x", "y", "screen", "dismissed"] { UserDefaults.standard.removeObject(forKey: k) }
+for k in ["edge", "along", "x", "y", "screen", "dismissed", "locked", "keepOpened", "kept"] { UserDefaults.standard.removeObject(forKey: k) }
 let d = AppDelegate()
 app.finishLaunching()
 d.applicationDidFinishLaunching(Notification(name: .init("prueba")))
@@ -47,6 +47,8 @@ func drag(_ points: [NSPoint]) {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(points.count + 2)) { app.postEvent(ev(.leftMouseUp, points.last!), atStart: false) }
     panel.sendEvent(ev(.leftMouseDown, panel.convertPoint(fromScreen: start)))   // pasa por la búsqueda real del control
     spin(0.5)
+    // Bloqueado nadie consume estos eventos: que no terminen el arrastre siguiente.
+    while app.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: nil, inMode: .default, dequeue: true) != nil {}
 }
 func touches(_ e: Edge4) -> Bool {
     let f = panel.frame
@@ -108,4 +110,74 @@ check(DockPlace(edge: .right).dragged(to: NSPoint(x: a.maxX - 44, y: a.maxY - 2)
 store.move(to: .left)
 spin(0.6)
 check(touches(.left), "menú Posición")
+
+// Posición bloqueada
+let before = panel.frame
+store.locked = true
+spin(0.2)
+drag([mid])
+check(panel.frame == before && !store.dragging, "bloqueado no se mueve")
+check(Store().locked, "recuerda el bloqueo")
+store.locked = false
+spin(0.2)
+drag([mid])
+check(panel.frame != before, "desbloqueado se mueve")
+
+// Cursor: lo que macOS muestra de verdad, con la app en segundo plano
+func shows(_ c: NSCursor) -> Bool { spin(0.2); return NSCursor.currentSystem?.hotSpot == c.hotSpot && NSCursor.currentSystem?.image.size == c.image.size }
+let over = NSEvent.enterExitEvent(with: .cursorUpdate, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                                  context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!
+find(panel.contentView!)!.cursorUpdate(with: over)
+check(!app.isActive && shows(.openHand), "mano sobre los puntitos")
+NSCursor.arrow.set()
+
+// La mano sigue cerrada aunque los puntitos se rehagan al despegarse
+func look() -> Data? { NSCursor.currentSystem?.image.tiffRepresentation }
+let closed = NSCursor.closedHand.image.tiffRepresentation, opened = NSCursor.openHand.image.tiffRepresentation
+store.move(to: .right)
+spin(0.6)
+var looks: [Data?] = []
+for i in 1...5 {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(i) + 0.02) {
+        guard store.dragging, let g = find(panel.contentView!) else { return }
+        g.mouseExited(with: over); g.cursorUpdate(with: over)
+        looks.append(look())
+        g.mouseExited(with: over)
+        looks.append(look())
+    }
+}
+drag([NSPoint(x: a.maxX - 30, y: a.midY), NSPoint(x: a.maxX - 120, y: a.midY), NSPoint(x: a.maxX - 250, y: a.midY), mid, mid])
+spin(0.4)
+check(store.place.edge == nil && looks.count >= 6 && looks.allSatisfy { $0 == closed }, "mano cerrada al despegarse (\(looks.count) miradas)")
+check(look() == opened, "mano abierta al soltarlo")
+NSCursor.arrow.set()
+
+// Mantener al abrir. s1 es de la app de escritorio (se mira con lastFocusedAt); s3 no.
+let claude = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SESSION_DOCK_CLAUDE_DIR"]!).appendingPathComponent("local_s1.json")
+func focus(_ t: Double) {
+    let j: [String: Any] = ["sessionId": "local_s1", "cliSessionId": "s1", "title": "", "cwd": "/p/app-movil", "lastFocusedAt": t * 1000]
+    try! JSONSerialization.data(withJSONObject: j).write(to: claude)
+    spin(6.6)   // la app relee estos datos cada 5 s
+}
+func item(_ id: String) -> Item? { store.pending.first { $0.id == id } }
+check(store.keepOpened, "mantener viene activado")
+try! RecordFile.save(Record(sessionId: "s3", state: .done, cwd: "/p/api-pagos", message: "Listo.",
+                            updatedAt: Date().timeIntervalSince1970 - 60, entrypoint: "cli"))
+store.refresh()
+store.open(item("s3")!)
+store.refresh()
+check(item("s3") != nil, "tocarla no la quita")
+focus(0)
+check(item("local_s1") != nil, "sin mirar está en la lista")
+focus(Date().timeIntervalSince1970)
+check(item("local_s1") != nil, "mirarla en Claude no la quita")
+let again = Store()
+again.refresh()
+check(again.pending.contains { $0.id == "local_s1" }, "sigue después de reiniciar")
+store.dismiss(item("s3")!)
+check(item("s3") == nil, "✓ la quita")
+store.keepOpened = false
+check(item("local_s1") == nil, "sin la opción, lo mirado se quita")
+store.keepOpened = true
+check(item("local_s1") == nil, "al reactivarla no vuelve lo ya visto")
 exit(failures == 0 ? 0 : 1)
