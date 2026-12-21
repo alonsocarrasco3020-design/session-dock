@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muestras del anillo punteado</title>
+<style>
+:root { --azul: #409cff; --t: 1.6s; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 32px 24px; background: #151515; color: #f2f2f2;
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+main { max-width: 860px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+p { margin: 0; color: #b0b0b0; }
+fieldset { border: 0; padding: 0; margin: 20px 0; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+legend { float: left; margin-right: 16px; color: #b0b0b0; }
+label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+input { accent-color: var(--azul); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+article { background: #232323; border: 1px solid #383838; border-radius: 14px; padding: 16px; }
+.top { display: flex; gap: 16px; align-items: center; margin-bottom: 14px; }
+.top svg { width: 64px; height: 64px; flex: none; }
+h2 { font-size: 16px; margin: 0 0 2px; }
+.top p { font-size: 14px; }
+/* Copia de una fila del panel, en tamaño real */
+.fila { width: 316px; max-width: 100%; border-radius: 10px; border-left: 4px solid var(--azul);
+  background: #28323d; padding: 10px 10px 10px 8px; font-size: 13px; line-height: 1.25; }
+.fila div { display: flex; align-items: center; gap: 5px; }
+.fila svg { width: 14px; height: 14px; flex: none; }
+.fila b { font-weight: 600; }
+.fila span { margin-left: auto; }
+.fila span, .fila small { color: #a9aeb4; font-size: 10px; }
+.fila small { display: block; margin-top: 3px; }
+
+svg { overflow: visible; }
+circle { fill: var(--azul); }
+.rot, .pulso, .centro { transform-origin: 50% 50%; transform-box: view-box; }
+.giro .rot { animation: girar calc(var(--t) * 3) linear infinite; }
+.estela .rot { animation: girar var(--t) linear infinite; }
+.pasos .rot { animation: girar var(--t) steps(12) infinite; }
+.ola .p { animation: ola var(--t) linear infinite; }
+.pulsa .rot { animation: girar calc(var(--t) * 3) linear infinite; }
+.pulsa .centro { animation: latir var(--t) ease-in-out infinite; }
+.respira .pulso { animation: respirar calc(var(--t) * 1.2) ease-in-out infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+@keyframes ola { 0% { opacity: 1; } 60%, 100% { opacity: .2; } }
+@keyframes latir { 50% { transform: scale(.45); opacity: .5; } }
+@keyframes respirar { 50% { transform: scale(.72); opacity: .45; } }
+#aviso { display: none; margin-top: 12px; color: #ffc46b; }
+@media (prefers-reduced-motion: reduce) { #aviso { display: block; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Anillo punteado para "En proceso"</h1>
+  <p>Cada muestra aparece ampliada y, debajo, en el tamaño real del panel.</p>
+  <p id="aviso">Tu Mac tiene activado "Reducir movimiento". Aquí se mueven igual, pero en el panel el anillo quedaría quieto.</p>
+  <fieldset>
+    <legend>Velocidad</legend>
+    <label><input type="radio" name="v" value="2.6s"> Lenta</label>
+    <label><input type="radio" name="v" value="1.6s" checked> Normal</label>
+    <label><input type="radio" name="v" value="0.9s"> Rápida</label>
+  </fieldset>
+  <div class="grid" id="grid"></div>
+</main>
+<script>
+const N = 12;
+const muestras = [
+  ["giro", "1. Giro", "El anillo de antes, girando suave y parejo."],
+  ["estela", "2. Estela", "Los puntos se desvanecen hacia atrás mientras gira."],
+  ["ola", "3. Ola", "El anillo no se mueve; la luz recorre los puntos."],
+  ["pasos", "4. Pasos", "Como la estela, pero avanza punto por punto."],
+  ["pulsa", "5. Giro con centro", "Anillo girando con un punto que late al medio."],
+  ["respira", "6. Respira", "El anillo completo se achica y se agranda, sin girar."],
+];
+function anillo(tipo) {
+  let puntos = "";
+  for (let i = 0; i < N; i++) {
+    const a = i / N * 2 * Math.PI - Math.PI / 2;
+    const estela = tipo === "estela" || tipo === "pasos";
+    const opacidad = estela ? 0.12 + 0.88 * ((i + 1) / N) ** 1.6 : 1;
+    puntos += `<circle class="p" cx="${(50 + 42 * Math.cos(a)).toFixed(2)}" cy="${(50 + 42 * Math.sin(a)).toFixed(2)}" r="6.5"
+      style="opacity:${opacidad.toFixed(2)};animation-delay:calc(var(--t) * ${(i / N - 1).toFixed(4)})"/>`;
+  }
+  const centro = tipo === "pulsa" ? '<circle class="centro" cx="50" cy="50" r="17"/>' : "";
+  return `<svg class="${tipo}" viewBox="0 0 100 100" aria-hidden="true"><g class="pulso"><g class="rot">${puntos}</g></g>${centro}</svg>`;
+}
+document.getElementById("grid").innerHTML = muestras.map(([t, nombre, texto]) => `
+  <article>
+    <div class="top">${anillo(t)}<div><h2>${nombre}</h2><p>${texto}</p></div></div>
+    <div class="fila"><div>${anillo(t)}<b>tienda-web</b><span>3 min</span></div><small>En proceso · Ajustar el carrito</small></div>
+  </article>`).join("");
+document.querySelectorAll("input[name=v]").forEach(r => r.addEventListener("change", () =>
+  document.documentElement.style.setProperty("--t", r.value)));
+</script>
+</body>
+</html>
