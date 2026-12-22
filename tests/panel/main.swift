@@ -9,7 +9,7 @@ func find(_ v: NSView) -> GripMouseView? { v as? GripMouseView ?? v.subviews.laz
 let out = CommandLine.arguments[1]
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-for k in ["edge", "along", "x", "y", "screen", "dismissed", "locked", "keepOpened", "kept"] { UserDefaults.standard.removeObject(forKey: k) }
+for k in ["edge", "along", "x", "y", "screen", "dismissed", "locked", "keepOpened", "kept", "muted"] { UserDefaults.standard.removeObject(forKey: k) }
 let d = AppDelegate()
 app.finishLaunching()
 d.applicationDidFinishLaunching(Notification(name: .init("prueba")))
