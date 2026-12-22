@@ -84,6 +84,10 @@ final class Store: ObservableObject {
     private var mouseAtOpen = NSPoint.zero
     /// Marco actual del panel en la pantalla.
     var panelFrame: () -> NSRect = { .zero }
+    /// ¿Estás mirando la app de Claude? Entonces ni el panel se abre solo ni la voz habla.
+    var claudeInFront: () -> Bool = {
+        NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.anthropic.claudefordesktop"
+    }
     private var desktop: [DesktopSession] = []
     private var scannedAt = 0.0
     private var timer: Timer?
@@ -153,7 +157,7 @@ final class Store: ObservableObject {
         if wait != pending { pending = wait }
         if work != working { working = work }
 
-        if !fresh.isEmpty, !expanded { expanded = true; mouseAtOpen = NSEvent.mouseLocation; collapseAt = now + 8 }
+        if !fresh.isEmpty, !expanded, !claudeInFront() { expanded = true; mouseAtOpen = NSEvent.mouseLocation; collapseAt = now + 8 }
         if let c = collapseAt, now >= c {
             // Un mouse quieto donde apareció el panel no cuenta: solo si lo moviste sobre él.
             let m = NSEvent.mouseLocation
@@ -169,8 +173,8 @@ final class Store: ObservableObject {
 
     private func announce(_ now: Double) {
         spoken = spoken.filter { k, _ in pending.contains { $0.id == k } }
-        // Si ya estás en Claude, el panel basta.
-        if muted || NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.anthropic.claudefordesktop" { return }
+        // Si ya estás en Claude, los contadores del panel bastan.
+        if muted || claudeInFront() { return }
         var phrases: [String] = []
         for i in pending where i.since >= start {
             var s = (since: i.since, count: 0, last: 0.0)

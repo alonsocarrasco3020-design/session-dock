@@ -180,4 +180,68 @@ store.keepOpened = false
 check(item("local_s1") == nil, "sin la opción, lo mirado se quita")
 store.keepOpened = true
 check(item("local_s1") == nil, "al reactivarla no vuelve lo ya visto")
+
+// Algo nuevo: abre el panel solo si no estás en Claude
+store.muted = true
+func arrives(_ id: String) {
+    try! RecordFile.save(Record(sessionId: id, state: .done, cwd: "/p/nuevo", message: "Listo.",
+                                updatedAt: Date().timeIntervalSince1970 - 4, entrypoint: "cli"))
+    store.refresh()
+}
+store.expanded = false
+store.claudeInFront = { true }
+arrives("n1")
+check(item("n1") != nil && !store.expanded, "con Claude al frente no se abre, pero queda en la lista")
+store.claudeInFront = { false }
+store.refresh()
+check(!store.expanded, "al salir de Claude no se abre por algo ya avisado")
+arrives("n2")
+check(store.expanded, "fuera de Claude se abre")
+
+// Botones: se marcan al pasar el mouse y al presionar
+spin(0.6)
+func all(_ v: NSView) -> [HoverAreaView] { ((v as? HoverAreaView).map { [$0] } ?? []) + v.subviews.flatMap(all) }
+func pixels() -> Data {
+    let v = panel.contentView!, rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
+    v.cacheDisplay(in: v.bounds, to: rep)
+    return rep.tiffRepresentation!
+}
+func mouse(_ t: NSEvent.EventType, _ p: NSPoint) {
+    panel.sendEvent(NSEvent.mouseEvent(with: t, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+}
+let areas = all(panel.contentView!)
+check(areas.count >= 3 + store.pending.count * 2, "todos los botones responden al mouse (\(areas.count))")
+check(areas.allSatisfy { v in v.bounds.contains(v.visibleRect) && v.trackingAreas.contains { $0.options.contains(.activeAlways) } },
+      "cada zona cubre solo su botón, también con la app en segundo plano")
+let wide = areas.filter { $0.bounds.width > 200 }.max { $0.convert(NSPoint.zero, to: nil).y < $1.convert(NSPoint.zero, to: nil).y }!
+let calm = pixels()
+wide.mouseEntered(with: over)
+spin(0.3)
+let hovered = pixels()
+check(hovered != calm, "se marca al pasar el mouse")
+shoot("mouse-encima")
+let spot = wide.convert(NSPoint(x: wide.bounds.midX, y: wide.bounds.midY), to: nil)
+mouse(.leftMouseDown, spot)
+spin(0.3)
+check(pixels() != hovered, "se marca más al presionar")
+shoot("presionado")
+mouse(.leftMouseDragged, NSPoint(x: -50, y: -50))
+mouse(.leftMouseUp, NSPoint(x: -50, y: -50))   // soltar afuera: no abre nada
+wide.mouseExited(with: over)
+spin(0.5)
+check(store.expanded, "soltar afuera no cuenta como clic")
+
+// Pestaña cerrada: la marca llega hasta los bordes
+for e in [Edge4.right, .bottom] {
+    store.expanded = false
+    store.move(to: e)
+    spin(0.6)
+    let tab = all(panel.contentView!)[0], r = tab.convert(tab.bounds, to: nil), size = panel.frame.size
+    check(abs(r.minY) < 1 && abs(r.maxX - size.width) < 1 && (e.vertical ? abs(r.minX) < 1 : abs(r.maxY - size.height) < 1),
+          "la marca de la pestaña llega al borde (\(e.label))")
+    tab.mouseEntered(with: over)
+    spin(0.3)
+    shoot("pestaña-\(e.rawValue)")
+}
 exit(failures == 0 ? 0 : 1)

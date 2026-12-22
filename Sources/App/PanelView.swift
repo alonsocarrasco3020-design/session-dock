@@ -58,13 +58,14 @@ struct Tab: View {
                     Image(systemName: edge.arrow(outward: false)).font(.caption.bold()).foregroundStyle(.secondary)
                         .frame(width: 24, height: 16)
                 }
+                .padding(edge.vertical ? .bottom : .trailing, 5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FeedbackStyle(radius: 0))   // llega hasta el borde: el panel recorta las esquinas
             .help("Abrir pendientes")
             .accessibilityLabel("Abrir panel, \(store.pending.count) te esperan, \(store.working.count) en proceso")
         }
-        .padding(edge.vertical ? .vertical : .horizontal, 5)
+        .padding(edge.vertical ? .top : .leading, 5)
     }
 }
 
@@ -91,19 +92,20 @@ struct ListPanel: View {
     @ObservedObject var store: Store
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 4) {
                 Grip(store: store, horizontal: true)
                 Text("Sesiones").font(.headline)
                 Spacer()
                 Button { store.muted.toggle() } label: {
-                    Image(systemName: store.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    IconLabel(name: store.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 }.help(store.muted ? "Activar la voz" : "Silenciar la voz")
                     .accessibilityLabel(store.muted ? "Activar la voz" : "Silenciar la voz")
                 OptionsMenu(store: store)
-                Button(action: store.toggle) { Image(systemName: store.place.edge.arrow(outward: true)) }
+                Button(action: store.toggle) { IconLabel(name: store.place.edge.arrow(outward: true)) }
                     .help("Achicar").accessibilityLabel("Achicar panel")
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(FeedbackStyle(shrink: 0.88))
+            .foregroundStyle(.primary)
 
             if store.pending.isEmpty && store.working.isEmpty {
                 Text("No tienes nada pendiente.").foregroundStyle(.secondary)
@@ -131,7 +133,7 @@ struct Row: View {
     let item: Item
     let store: Store
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: 0) {
             Button { store.open(item) } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
@@ -150,16 +152,17 @@ struct Row: View {
                         Text(item.message).font(.callout).lineLimit(2).multilineTextAlignment(.leading)
                     }
                 }
+                .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help("Ir a esta sesión")
+            .buttonStyle(FeedbackStyle(tint: item.state.color, radius: 10)).help("Ir a esta sesión")
             if item.state.needsUser {
-                Button { store.dismiss(item) } label: { Image(systemName: "checkmark") }
-                    .buttonStyle(.bordered).controlSize(.small)
+                Button { store.dismiss(item) } label: { IconLabel(name: "checkmark") }
+                    .buttonStyle(FeedbackStyle(rest: 0.07, shrink: 0.88))
+                    .padding([.top, .trailing], 8).padding(.leading, 4)
                     .help("Marcar como listo").accessibilityLabel("Marcar \(item.project) como listo")
             }
         }
-        .padding(10)
         .background(item.state.color.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
         .overlay(alignment: .leading) {
             UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 10).fill(item.state.color).frame(width: 4)
@@ -191,6 +194,7 @@ struct OptionsMenu: View {
             Button("Salir de Session Dock") { NSApp.terminate(nil) }
         } label: { Image(systemName: "gearshape") }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .frame(width: 26, height: 24).modifier(Feedback())
             .accessibilityLabel("Opciones")
     }
 }

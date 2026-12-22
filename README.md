@@ -40,6 +40,7 @@ Proyecto no oficial, sin relación con Anthropic. "Claude" es marca de Anthropic
 - Para que también se quite al abrirla: engranaje, desmarca Mantener sesiones al abrirlas.
 - Un permiso o una pregunta se quita al responder o con ✓.
 - La voz repite cada 10 minutos, 3 veces como máximo. No habla si Claude está al frente.
+- El panel se abre solo cuando hay algo nuevo, salvo que Claude esté al frente. Ahí solo cambia el contador.
 
 ## Licencia
 MIT. Ver [LICENSE](LICENSE).
